@@ -1,0 +1,24 @@
+import 'package:flutter/widgets.dart';
+import 'package:hexcolor/hexcolor.dart';
+
+ final Color primaryColor = HexColor("#3944bc");
+ final Color lightPrimaryColor = HexColor("#52b2bf");
+ final Color secondaryColor = HexColor("#f7f7f7");
+ final Color lightSecondaryColor = HexColor("#f0f0f0");
+  final Color darkPrimaryColor = HexColor("#1a1a2e");
+  final Color darkSecondaryColor = HexColor("#16213e");
+  final Color lightTextColor = HexColor("#333333");
+  final Color darkTextColor = HexColor("#e0e0e0");
+  final Color lightAccentColor = HexColor("#ff6f61");
+  final Color darkAccentColor = HexColor("#ff6f61");
+  final Color lightBackgroundColor = HexColor("#ffffff");
+  final Color darkBackgroundColor = HexColor("#1a1a2e");
+  final Color lightCardColor = HexColor("#f0f0f0");
+  final Color darkCardColor = HexColor("#1a1a2e");
+  final Color lightBorderColor = HexColor("#cccccc");
+  final Color darkBorderColor = HexColor("#333333");
+  final Color lightButtonColor = HexColor("#52b2bf");
+  final Color darkButtonColor = HexColor("#3944bc");
+  final Color lightErrorColor = HexColor("#ff4d4d");
+  final Color darkErrorColor = HexColor("#ff4d4d");
+  final Color yellowColor = HexColor("#FFFF00");
