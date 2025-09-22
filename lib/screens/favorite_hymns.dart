@@ -7,8 +7,9 @@ import '../models/hymn.dart'; // update this path based on your project
 
 class FavoriteHymnsScreen extends StatefulWidget {
   final List<Hymn> allHymns;
+  final double fontSize;
 
-  const FavoriteHymnsScreen({super.key, required this.allHymns});
+  const FavoriteHymnsScreen({super.key, required this.allHymns, required this.fontSize});
 
   @override
   State<FavoriteHymnsScreen> createState() => _FavoriteHymnsScreenState();
@@ -34,12 +35,15 @@ class _FavoriteHymnsScreenState extends State<FavoriteHymnsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    bool isDark = Theme.of(context).brightness == Brightness.dark;
     final favoriteHymns = widget.allHymns
         .where((hymn) => _favoriteHymnNumbers.contains(hymn.number))
         .toList();
 
     return Scaffold(
+      backgroundColor: isDark? darkScaffold : Colors.white,
       appBar: AppBar(
+        backgroundColor: isDark? darkScaffold : primaryColor,
         title: const Text('Favorite Hymns'),
       ),
       body: favoriteHymns.isEmpty
@@ -62,6 +66,7 @@ class _FavoriteHymnsScreenState extends State<FavoriteHymnsScreen> {
                           hymn: hymn,
                           hymns: widget.allHymns,
                           index: widget.allHymns.indexOf(hymn),
+                          fontSize: widget.fontSize,
                         ),
                       ),
                     );

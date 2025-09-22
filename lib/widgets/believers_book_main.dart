@@ -5,9 +5,14 @@ import 'package:believers_book/screens/bible_books_screen.dart';
 import 'package:believers_book/screens/bible_screen.dart';
 import 'package:believers_book/screens/bible_verses_screen.dart';
 import 'package:believers_book/screens/hymns_screen.dart';
+import 'package:believers_book/screens/notes_home_page.dart';
 import 'package:believers_book/screens/profile_screen.dart';
 import 'package:believers_book/screens/quiet_time_session.dart';
+import 'package:believers_book/screens/quiz_category_screen.dart';
 import 'package:believers_book/screens/quiz_screen.dart';
+import 'package:believers_book/screens/quotes_and_quiz_pages.dart';
+import 'package:believers_book/screens/sermon_details_page.dart';
+import 'package:believers_book/screens/sermon_home_page.dart';
 import 'package:believers_book/services/store_user_token.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -33,24 +38,29 @@ class _BottomNavControllerState extends State<BottomNavController> {
   final Map<String, GlobalKey<NavigatorState>> _navigatorKeys = {
     'hymns': GlobalKey<NavigatorState>(),
     'bible': GlobalKey<NavigatorState>(),
+    'sermons': GlobalKey<NavigatorState>(),
     'quiet': GlobalKey<NavigatorState>(),
-    'quiz': GlobalKey<NavigatorState>(),
-    'profile': GlobalKey<NavigatorState>(),
+    'note': GlobalKey<NavigatorState>(),
   };
 
-  // Initialize screens list properly
   late List<Widget> _screens;
+  late List<Widget> _tabScreens;
 
   @override
   void initState() {
     super.initState();
     
-    // Initialize screens immediately
     _screens = [
       _buildTabNavigator(HymnsScreen(), 'hymns'),
       _buildTabNavigator(BibleScreen(), 'bible'),
-      _buildTabNavigator(QuietTimeScreen(), 'quiet'),
-      _buildTabNavigator(QuizScreen(), 'quiz'),
+      _buildTabNavigator(SermonDetailPage(), 'thetable'),
+      _buildTabNavigator(QuotesAndQuizPage(), 'quiet'),
+      _buildTabNavigator(NotesHomePage(), 'notes'),
+    ];
+
+    _tabScreens =[
+      _buildTabNavigator(HymnsScreen(), 'hymns'),
+      _buildTabNavigator(BibleScreen(), 'bible'),
       _buildTabNavigator(ProfileScreen(), 'profile'),
     ];
     
@@ -122,8 +132,51 @@ class _BottomNavControllerState extends State<BottomNavController> {
     return true;
   }
 
+  bool _isTablet(BuildContext context) {
+    final shortestSide = MediaQuery.of(context).size.shortestSide;
+    return shortestSide >= 600;
+  }
+
+  final smallScreenNavItems = [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.music_note),
+                  label: 'Hymns',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.book),
+                  label: 'Bible',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.menu_book),
+                  label: 'The Table',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.self_improvement),
+                  label: 'Read',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.note),
+                  label: 'Notes',
+                ),
+              ];
+    final largeScreenNavItems = [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.music_note),
+                  label: 'Hymns',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.book),
+                  label: 'Bible',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.person),
+                  label: 'Profile',
+                ),
+              ];
+
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return WillPopScope(
       onWillPop: _onWillPop,
       child: Scaffold(
@@ -152,7 +205,7 @@ class _BottomNavControllerState extends State<BottomNavController> {
               topRight: Radius.circular(16),
             ),
             child: BottomNavigationBar(
-              backgroundColor: Theme.of(context).bottomAppBarTheme.color ?? Colors.white,
+              backgroundColor: isDark ? darkScaffold : Colors.white,
               currentIndex: _currentIndex,
               onTap: (index) => setState(() => _currentIndex = index),
               selectedItemColor: lightPrimaryColor,
@@ -160,28 +213,7 @@ class _BottomNavControllerState extends State<BottomNavController> {
               showUnselectedLabels: true,
               selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold),
               type: BottomNavigationBarType.fixed, // This ensures all tabs are visible
-              items: const [
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.music_note),
-                  label: 'Hymns',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.book),
-                  label: 'Bible',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.self_improvement),
-                  label: 'Read',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.quiz),
-                  label: 'Quiz',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.person),
-                  label: 'Profile',
-                ),
-              ],
+              items: smallScreenNavItems,
             ),
           ),
         ),

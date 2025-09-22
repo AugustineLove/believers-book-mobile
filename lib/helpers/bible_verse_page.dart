@@ -1,4 +1,3 @@
-// Build rich text for verses with red letter words
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -10,7 +9,7 @@ class BibleVerseHelpers {
   int currentIndex = 0;
 
   for (final match in pattern.allMatches(text)) {
-    // Add text before the tag
+    
     if (match.start > currentIndex) {
       final beforeText = text.substring(currentIndex, match.start);
       spans.add(TextSpan(
@@ -24,7 +23,7 @@ class BibleVerseHelpers {
       ));
     }
 
-    // Add the text inside the tag with red color
+   
     final redText = match.group(1) ?? '';
     spans.add(TextSpan(
       text: redText,
@@ -40,7 +39,7 @@ class BibleVerseHelpers {
     currentIndex = match.end;
   }
 
-  // Add remaining text after the last tag
+ 
   if (currentIndex < text.length) {
     final remainingText = text.substring(currentIndex);
     spans.add(TextSpan(

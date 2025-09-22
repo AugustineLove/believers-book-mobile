@@ -1,7 +1,12 @@
 import 'package:believers_book/constants/colors.dart';
 import 'package:believers_book/constants/global_constants.dart';
 import 'package:believers_book/firebase_options.dart';
+import 'package:believers_book/models/note_folder.dart';
+import 'package:believers_book/models/note.dart';
+import 'package:believers_book/providers/auth_provider.dart';
 import 'package:believers_book/providers/font_provider.dart';
+import 'package:believers_book/providers/hymn_font_provider.dart';
+import 'package:believers_book/providers/note_provider.dart';
 import 'package:believers_book/screens/bible_books_screen.dart';
 import 'package:believers_book/screens/bible_verses_screen.dart';
 import 'package:believers_book/services/store_user_token.dart';
@@ -41,8 +46,15 @@ void main() async {
   if (!kIsWeb) {
     final dir = await getApplicationDocumentsDirectory();
     await Hive.initFlutter(dir.path);
+    Hive.registerAdapter(NoteFolderAdapter());
+  Hive.registerAdapter(NoteAdapter());
     await Hive.openBox('bibleBookmarks');
     await Hive.openBox('bibleHighlights');
+
+    
+
+  await Hive.openBox<NoteFolder>('noteFolders');
+  await Hive.openBox<Note>('notes');
   }
 
   // Create Android notification channel
@@ -77,12 +89,15 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
+         ChangeNotifierProvider(create: (_) => MyAuthProvider()),
         ChangeNotifierProvider(
           create: (_) => ThemeProvider(),
         ),
+        ChangeNotifierProvider(create: (_) => NoteProvider()),
         ChangeNotifierProvider(
           create: (_) => FontProvider(),
         ),
+        ChangeNotifierProvider(create: (_) => HymnFontProvider()),
       ],
       child: const BelieversBookApp(),
     ),
@@ -116,7 +131,7 @@ class BelieversBookApp extends StatelessWidget {
       fontSize: 20,
     ),
   ),
-  bottomAppBarTheme: const BottomAppBarTheme(
+  bottomAppBarTheme: const BottomAppBarThemeData(
     color: Colors.white,
   ),
   bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -141,7 +156,7 @@ darkTheme: ThemeData(
       fontSize: 20,
     ),
   ),
-  bottomAppBarTheme: const BottomAppBarTheme(
+  bottomAppBarTheme: const BottomAppBarThemeData(
     color: Color(0xFF1E1E1E),
   ),
   bottomNavigationBarTheme: BottomNavigationBarThemeData(

@@ -1,0 +1,199 @@
+// Search Methods
+  void _performSearch(String query) {
+    if (query.isEmpty || sermon == null) {
+      setState(() {
+        _searchResults.clear();
+      });
+      return;
+    }
+
+    final fullText = sermon!['full_text'] as String;
+    final paragraphs = fullText.split('\n\n');
+    
+    List<SearchResult> results = [];
+    
+    for (int i = 0; i < paragraphs.length; i++) {
+      final paragraph = paragraphs[i];
+      List<int> matches = [];
+      
+      if (_searchMode == 'exact') {
+        // Exact phrase search
+        final lowerParagraph = paragraph.toLowerCase();
+        final lowerQuery = query.toLowerCase();
+        int index = lowerParagraph.indexOf(lowerQuery);
+        
+        while (index != -1) {
+          matches.add(index);
+          index = lowerParagraph.indexOf(lowerQuery, index + 1);
+        }
+      } else {
+        // Any word search
+        final words = query.toLowerCase().split(' ');
+        final lowerParagraph = paragraph.toLowerCase();
+        
+        for (String word in words) {
+          if (word.isNotEmpty) {
+            int index = lowerParagraph.indexOf(word);
+            while (index != -1) {
+              matches.add(index);
+              index = lowerParagraph.indexOf(word, index + 1);
+            }
+          }
+        }
+      }
+      
+      if (matches.isNotEmpty) {
+        results.add(SearchResult(
+          paragraphIndex: i,
+          paragraph: paragraph,
+          matchCount: matches.length,
+        ));
+      }
+    }
+    
+    setState(() {
+      _searchResults = results;
+    });
+  }
+
+  void _scrollToParagraph(int paragraphIndex) {
+    if (sermon == null) return;
+    
+    final fullText = sermon!['full_text'] as String;
+    final paragraphs = fullText.split('\n\n');
+    
+    // Calculate approximate position
+    // This is a rough estimation - you might need to adjust based on your text rendering
+    String textBeforeParagraph = '';
+    for (int i = 0; i < paragraphIndex && i < paragraphs.length; i++) {
+      textBeforeParagraph += paragraphs[i] + '\n\n';
+    }
+    
+    // Estimate scroll position (rough calculation)
+    // You might need to adjust these values based on your text styling
+    final lineHeight = 24.0; // Approximate line height
+    final lines = textBeforeParagraph.split('\n').length;
+    final estimatedOffset = (lines * lineHeight) + 120; // 120 for top padding
+    
+    _scrollController.animateTo(
+      estimatedOffset,
+      duration: const Duration(milliseconds: 800),
+      curve: Curves.easeInOut,
+    );
+    
+    // Close search
+    setState(() {
+      _isSearchVisible = false;
+    });
+    _toggleFab();
+  }
+
+  // Auto-scroll Methods
+  void _toggleAutoScroll() {
+    if (_isAutoScrolling) {
+      _stopAutoScroll();
+    } else {
+      _startAutoScroll();
+    }
+  }
+
+  void _startAutoScroll() {
+    _stopAutoScroll(); // Stop any existing timer
+    
+    setState(() {
+      _isAutoScrolling = true;
+    });
+    
+    _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
+      if (_scrollController.hasClients) {
+        final currentOffset = _scrollController.offset;
+        final maxOffset = _scrollController.position.maxScrollExtent;
+        
+        if (currentOffset >= maxOffset) {
+          _stopAutoScroll();
+          return;
+        }
+        
+        final newOffset = currentOffset + (_autoScrollSpeed * 0.05);
+        _scrollController.jumpTo(newOffset);
+      }
+    });
+    
+    _toggleFab();
+  }
+
+  void _stopAutoScroll() {
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = null;
+    
+    setState(() {
+      _isAutoScrolling = false;
+    });
+  }
+
+floatingActionButton: Stack(
+        children: [
+          // Search FAB
+          AnimatedBuilder(
+            animation: _fabAnimation,
+            builder: (context, child) {
+              return Transform.translate(
+                offset: Offset(0, -60 * _fabAnimation.value),
+                child: Opacity(
+                  opacity: _fabAnimation.value,
+                  child: FloatingActionButton(
+                    heroTag: "search",
+                    mini: true,
+                    backgroundColor: Colors.blue,
+                    onPressed: () {
+                      setState(() {
+                        _isSearchVisible = !_isSearchVisible;
+                      });
+                      if (!_isSearchVisible) {
+                        _searchController.clear();
+                        _searchResults.clear();
+                      }
+                      _toggleFab();
+                    },
+                    child: const Icon(Icons.search, color: Colors.white),
+                  ),
+                ),
+              );
+            },
+          ),
+          
+          // Auto-scroll FAB
+          AnimatedBuilder(
+            animation: _fabAnimation,
+            builder: (context, child) {
+              return Transform.translate(
+                offset: Offset(0, -120 * _fabAnimation.value),
+                child: Opacity(
+                  opacity: _fabAnimation.value,
+                  child: FloatingActionButton(
+                    heroTag: "autoscroll",
+                    mini: true,
+                    backgroundColor: _isAutoScrolling ? Colors.red : Colors.green,
+                    onPressed: _toggleAutoScroll,
+                    child: Icon(
+                      _isAutoScrolling ? Icons.pause : Icons.play_arrow,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          
+          // Main FAB
+          FloatingActionButton(
+            heroTag: "main",
+            onPressed: _toggleFab,
+            child: AnimatedRotation(
+              turns: _isFabExpanded ? 0.125 : 0,
+              duration: const Duration(milliseconds: 300),
+              child: const Icon(Icons.add),
+            ),
+          ),
+        ],
+      ),

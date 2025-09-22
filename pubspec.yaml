@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.2+19
+version: 1.0.2+34
 
 environment:
   sdk: ^3.8.1
@@ -52,11 +52,31 @@ dependencies:
   logger: ^2.6.0
   connectivity_plus: ^6.1.4
   intl: ^0.20.2
+  share_plus: ^11.0.0
+  fluttertoast: ^8.2.12
+  permission_handler: ^12.0.1
+  http: ^1.4.0
+  firebase_auth: ^5.7.0
+  scrollable_positioned_list: ^0.3.8
+  wakelock_plus: ^1.3.2
+  sqlite3: ^2.9.0
+  sqlite3_flutter_libs: ^0.5.39
+  collection: ^1.19.1
+  google_fonts: ^6.3.0
+  youtube_player_flutter: ^9.1.2
+  firebase_storage: ^12.4.10
+  cached_network_image: ^3.4.1
+  # flutter_quill: ^9.3.2
+
+  
+  # image_gallery_saver: ^2.0.3
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: "^0.14.4"
+  build_runner: 2.4.13  # ✅ compatible with hive_generator
+  hive_generator: ^2.0.1
 
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -82,6 +102,7 @@ flutter:
     - assets/hymns/
     - assets/bible/bible.db
     - assets/images/
+    - assets/sermons.db
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

@@ -1,7 +1,12 @@
 import 'package:believers_book/constants/colors.dart';
+import 'package:believers_book/constants/global_constants.dart';
+import 'package:believers_book/providers/hymn_font_provider.dart';
 import 'package:believers_book/screens/favorite_hymns.dart';
 import 'package:believers_book/screens/hymn_details.dart';
+import 'package:believers_book/widgets/profile_avatar_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/hymn.dart';
 import '../helpers/hymn_loader.dart';
@@ -23,6 +28,7 @@ class _HymnsScreenState extends State<HymnsScreen> {
   bool _isSearching = false;
   Set<int> _favoriteHymnNumbers = {};
 late SharedPreferences _prefs;
+  double _hymnFontSize = 18.0;
 
   @override
   void initState() {
@@ -30,6 +36,10 @@ late SharedPreferences _prefs;
     _loadFavorites();
     _hymnsFuture = HymnLoader.loadAllHymns();
     _searchController.addListener(_filterHymns);
+    // Initialize Hive boxes and then load font size
+    _initializeHiveBoxes().then((_) {
+      _loadSavedFontSize();
+    });
     
     // Ensure keyboard doesn't auto-pop when screen loads
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -38,6 +48,40 @@ late SharedPreferences _prefs;
     });
   }
 
+   Future<void> _initializeHiveBoxes() async {
+    try {
+      if (!Hive.isBoxOpen('hymnSettings')) {
+        await Hive.openBox('hymnSettings');
+      }
+    } catch (e) {
+      logger.d('Error initializing Hive boxes: $e');
+    }
+  }
+
+   Future<void> _loadSavedFontSize() async {
+    try {
+      // Get the Hive box instance
+      final box = Hive.box('hymnSettings');
+      final savedFontSize = box.get('fontSize', defaultValue: 18.0);
+      final hymnFontProvider = Provider.of<HymnFontProvider>(context, listen: false);
+
+      setState(() {
+        _hymnFontSize = savedFontSize.toDouble();
+        // Update the font size in the shared provider instance
+        hymnFontProvider.hymnFontSize = _hymnFontSize;
+      });
+    } catch (e) {
+      logger.d('Error loading font size: $e');
+      setState(() {
+        _hymnFontSize = 18.0;
+        // Also reset provider's font size if loading fails
+        final hymnFontProvider = Provider.of<HymnFontProvider>(context, listen: false);
+        hymnFontProvider.hymnFontSize = _hymnFontSize;
+      });
+    }
+  }
+  
+  
   
 Future<void> _loadFavorites() async {
   _prefs = await SharedPreferences.getInstance();
@@ -119,7 +163,7 @@ void _toggleFavorite(int hymnNumber) async {
               : null,
           filled: true,
           
-          fillColor: isDark ? Colors.grey[850] : Colors.grey[200],
+          fillColor: isDark ? darkScaffold : Colors.grey[200],
           contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -129,6 +173,15 @@ void _toggleFavorite(int hymnNumber) async {
       ),
     );
   }
+
+  // String _getSnippet(Hymn hymn) {
+  //   final content = hymn.content.toLowerCase();
+    
+  //   final start = (15).clamp(0, content.length);
+  //   final end = (20 + 70).clamp(0, content.length);
+    
+  //   return '${hymn.content.substring(start, end)}...';
+  // }
 
   Widget _buildHymnTile(Hymn hymn) {
   final isFavorite = _favoriteHymnNumbers.contains(hymn.number);
@@ -145,10 +198,19 @@ void _toggleFavorite(int hymnNumber) async {
       hymn.title,
       style: const TextStyle(fontWeight: FontWeight.w500),
     ),
+    //  subtitle: Text(
+    //                   _getSnippet(hymn),
+    //                   style: TextStyle(
+    //                     color: Colors.grey.shade600,
+    //                     fontSize: 12,
+    //                   ),
+    //                   maxLines: 1,
+    //                   overflow: TextOverflow.ellipsis,
+    //                 ),
     trailing: IconButton(
       icon: Icon(
         isFavorite ? Icons.favorite : Icons.favorite_border,
-        color: isFavorite ? Colors.red : Colors.grey,
+        color: isFavorite ? Colors.green : Colors.grey,
       ),
       onPressed: () => _toggleFavorite(hymn.number),
     ),
@@ -163,6 +225,7 @@ void _toggleFavorite(int hymnNumber) async {
             hymn: hymn,
             hymns: _allHymns,
             index: fullIndex,
+            fontSize: _hymnFontSize,
           ),
         ),
       );
@@ -173,11 +236,13 @@ void _toggleFavorite(int hymnNumber) async {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
+      backgroundColor: isDark ? darkScaffold : Colors.white,
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: const Text("Only Believe - Hymns"),
-        backgroundColor: Theme.of(context).appBarTheme.backgroundColor ?? primaryColor,
+        backgroundColor: isDark? darkScaffold : primaryColor,
         iconTheme: Theme.of(context).appBarTheme.iconTheme ?? const IconThemeData(color: Colors.white),
         titleTextStyle: Theme.of(context).appBarTheme.titleTextStyle ??
             const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
@@ -190,29 +255,37 @@ void _toggleFavorite(int hymnNumber) async {
                   Navigator.push(
   context,
   MaterialPageRoute(
-    builder: (_) => FavoriteHymnsScreen(allHymns: _allHymns),
+    builder: (_) => FavoriteHymnsScreen(allHymns: _allHymns, fontSize: _hymnFontSize),
   ),
 );
                 },
                 child: Icon(Icons.favorite, color: Colors.green,)),
-            )],
+            ),
+            ProfileAvatar(),
+            ],
       ),
       body: Stack(
         children: [
-          // 🌄 Background Image
+           // Fixed background image with proper orientation handling
           Positioned.fill(
             child: Opacity(
-              opacity: 0.08,
-              child: Image.asset(
-                'assets/images/wmb.jpg', // update path as needed
-                fit: BoxFit.cover,
-                color: Colors.black.withOpacity(0.05),
-                colorBlendMode: BlendMode.darken,
+              opacity: 0.05,
+              child: Container(
+                decoration: BoxDecoration(
+                  image: DecorationImage(
+                    image: const AssetImage('assets/images/wmb.jpg'),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    colorFilter: ColorFilter.mode(
+                      Colors.black.withOpacity(0.1),
+                      BlendMode.darken,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
 
-          // 🔍 Search & Results
           FutureBuilder<List<Hymn>>(
             future: _hymnsFuture,
             builder: (context, snapshot) {

@@ -1,4 +1,5 @@
 import 'package:believers_book/constants/bible_books.dart';
+import 'package:believers_book/constants/colors.dart';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import '../db/bible_db.dart';
@@ -38,10 +39,13 @@ class SavedVersesScreen extends StatelessWidget {
         return result != 0 ? result : a.chapter.compareTo(b.chapter);
       });
 
+      bool isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
+      backgroundColor: isDark? darkScaffold : Colors.white,
       appBar: AppBar(
         title: const Text("Saved Verses"),
-        backgroundColor: Theme.of(context).appBarTheme.backgroundColor ?? Colors.deepPurple,
+        backgroundColor: isDark? darkScaffold : primaryColor,
         iconTheme: Theme.of(context).appBarTheme.iconTheme ?? const IconThemeData(color: Colors.white),
         titleTextStyle: Theme.of(context).appBarTheme.titleTextStyle ??
             const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),

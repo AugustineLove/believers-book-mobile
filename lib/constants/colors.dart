@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:hexcolor/hexcolor.dart';
 
  final Color primaryColor = HexColor("#3944bc");
+ final Color darkPrimary = HexColor('#010612');
+ final Color darkScaffold = HexColor('#0c0e14');
  final Color lightPrimaryColor = HexColor("#52b2bf");
  final Color secondaryColor = HexColor("#f7f7f7");
  final Color lightSecondaryColor = HexColor("#f0f0f0");

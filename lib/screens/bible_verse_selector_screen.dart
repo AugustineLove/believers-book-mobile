@@ -35,7 +35,10 @@ int _getCrossAxisCount(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final themeProvider = Provider.of<ThemeProvider>(context);
     return Scaffold(
-      appBar: AppBar(title: Text("${book} ${chapter}"), centerTitle: true,
+      backgroundColor: isDark ? darkScaffold : Colors.white,
+      appBar: AppBar(
+        backgroundColor: isDark ? darkScaffold : primaryColor,
+        title: Text("${book} ${chapter}"), centerTitle: true,
       actions: _isTablet(context) ? [Padding(
         padding: const EdgeInsets.all(8.0),
         child: Text("Verse"),
@@ -63,7 +66,7 @@ int _getCrossAxisCount(BuildContext context) {
                 padding: EdgeInsets.zero,
                 // backgroundColor: Theme.of(context).colorScheme.background,
                 // foregroundColor: Theme.of(context).colorScheme.onBackground,
-                backgroundColor: isDark ? Color.fromARGB(255, 37, 37, 37) : Colors.white,
+                backgroundColor: isDark ? darkScaffold : Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                   side: BorderSide(

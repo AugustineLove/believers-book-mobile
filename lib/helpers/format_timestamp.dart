@@ -11,11 +11,27 @@ String getTimeAgo(Timestamp timestamp) {
   } else if (difference.inMinutes < 60) {
     return '${difference.inMinutes}min ago';
   } else if (difference.inHours < 24 && date.day == now.day) {
-    // Same day but over an hour ago
     return DateFormat('h:mm a').format(date); // e.g., 4:30 AM
   } else if (difference.inHours < 48 && now.day - date.day == 1) {
     return 'Yesterday';
   } else {
-    return DateFormat("d'th' MMMM, yyyy").format(date); // e.g., 4th July, 2025
+    final day = date.day;
+    final suffix = getDaySuffix(day);
+    final formattedDate = DateFormat('MMMM, yyyy').format(date);
+    return '$day$suffix $formattedDate'; // e.g., 21st July, 2025
+  }
+}
+
+String getDaySuffix(int day) {
+  if (day >= 11 && day <= 13) return 'th'; // Special case for 11th, 12th, 13th
+  switch (day % 10) {
+    case 1:
+      return 'st';
+    case 2:
+      return 'nd';
+    case 3:
+      return 'rd';
+    default:
+      return 'th';
   }
 }

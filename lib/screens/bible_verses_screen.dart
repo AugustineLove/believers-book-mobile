@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -6,13 +7,16 @@ import 'package:believers_book/constants/global_constants.dart';
 import 'package:believers_book/constants/main_scaffold.dart';
 import 'package:believers_book/helpers/bible_verse_page.dart';
 import 'package:believers_book/providers/font_provider.dart';
+import 'package:believers_book/screens/saved_verses_screen.dart';
 import 'package:believers_book/widgets/bible_nav_bar.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import '../db/bible_db.dart';
 
 class BibleVersesScreen extends StatefulWidget {
@@ -82,9 +86,21 @@ class _BibleVersesScreenState extends State<BibleVersesScreen>
   late SharedPreferences _prefs;
 Map<String, String> _verseNotes = {};
 
+  //Auto scroll logic
+  Timer? _scrollEndTimer;
+bool _isAutoScrolling = false;
+double _scrollSpeed = 20; // Pixels per second
+Timer? _autoScrollTimer;
+bool _showAutoScrollControls = false;
+double _autoScrollSpeed = 1.0;
+double _lastScrollPosition = 0.0;
+bool _isUserScrolling = false;
+
+
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable();
     currentChapter = widget.chapter;
     currentBookIndex = widget.bookIndex;
     currentBook = widget.book;
@@ -106,22 +122,172 @@ Map<String, String> _verseNotes = {};
     _loadVerseNotes();
     
     _initializeData();
-
-    _scrollController.addListener(() {
-      if (_scrollController.position.userScrollDirection == ScrollDirection.reverse) {
-        if (_isVisible) setState(() => _isVisible = false);
-      } else if (_scrollController.position.userScrollDirection == ScrollDirection.forward) {
-        if (!_isVisible) setState(() => _isVisible = true);
       }
-    });
-  }
 
   @override
   void dispose() {
-    _scrollController.dispose();
+  _scrollController.dispose();
+  _autoScrollTimer?.cancel();
     _tabAnimationController.dispose();
+    WakelockPlus.disable();
     super.dispose();
   }
+
+// Hide controls after a delay
+void _hideControlsAfterDelay() {
+  Timer(const Duration(seconds: 3), () {
+    if (!_isAutoScrolling) {
+      setState(() {
+        _showAutoScrollControls = false;
+        _isUserScrolling = false;
+      });
+    }
+  });
+}
+
+// Modified toggle method
+void _toggleAutoScroll() {
+  setState(() {
+    _isAutoScrolling = !_isAutoScrolling;
+    _showAutoScrollControls = !_showAutoScrollControls;
+    if (!_isAutoScrolling) {
+      _isUserScrolling = false;
+    }
+  });
+   
+  if (_isAutoScrolling) {
+    logger.d('Auto scrolling');
+    _startAutoScroll();
+  } else {
+    logger.d('Trying to stop scrolling');
+    _stopAutoScroll();
+  }
+}
+
+// Start auto-scrolling
+void _startAutoScroll() {
+  setState(() {
+    _isAutoScrolling = true;
+    _showAutoScrollControls = true;
+  });
+
+  if(_isAutoScrolling){
+    _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
+    if (_scrollController.hasClients) {
+      double newOffset = _scrollController.offset + _autoScrollSpeed;
+      double maxScroll = _scrollController.position.maxScrollExtent;
+      
+      if (newOffset >= maxScroll) {
+        // Reached end, stop auto-scrolling
+        _stopAutoScroll();
+        return;
+      }
+      
+      _scrollController.animateTo(
+        newOffset,
+        duration: const Duration(milliseconds: 50),
+        curve: Curves.linear,
+      );
+    }
+  });
+  }
+}
+
+// Stop auto-scrolling
+void _stopAutoScroll() {
+    setState(() {
+      _isAutoScrolling = false;
+      _showAutoScrollControls = false;
+    });
+
+    if(!_isAutoScrolling){
+      _autoScrollTimer?.cancel();
+  _autoScrollTimer = null;
+  
+    logger.d('stopping: $_isAutoScrolling');
+  setState(() { // Keep controls visible for a moment after stopping
+    if (_isUserScrolling) return;
+setState(() {
+  _showAutoScrollControls = false;
+});
+
+  });
+
+    }
+}
+
+// Adjust auto-scroll speed
+void _adjustScrollSpeed(double delta) {
+  setState(() {
+    _autoScrollSpeed = (_autoScrollSpeed + delta).clamp(0.5, 5.0);
+  });
+}
+
+// Build the auto-scroll control popup
+Widget _buildAutoScrollControls() {
+  bool isDark = Theme.of(context).brightness == Brightness.dark;
+  if (!_showAutoScrollControls) return const SizedBox.shrink();
+
+  return Positioned(
+    bottom: 20,
+    left: 0,
+    right: 0,
+    child: Center(
+      child: Container(
+        height: 50,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF252525) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.15),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Speed down
+            IconButton(
+              iconSize: 17,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              onPressed: () => _adjustScrollSpeed(-0.5),
+              icon: const Icon(Icons.remove),
+              tooltip: 'Slower',
+            ),
+
+            const SizedBox(width: 8),
+
+            // Speed indicator
+            Text(
+              '${_autoScrollSpeed.toStringAsFixed(1)}x',
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 14,
+              ),
+            ),
+
+            const SizedBox(width: 8),
+
+            // Speed up
+            IconButton(
+              iconSize: 17,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              onPressed: () => _adjustScrollSpeed(0.5),
+              icon: const Icon(Icons.add),
+              tooltip: 'Faster',
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
   // Initialize all data sequentially
   Future<void> _initializeData() async {
@@ -343,8 +509,11 @@ void _openNoteDialog(String verseNote, String verseText, String verseNum) {
     }
   }
 
-  // Show Bible navigation popup
   void _showBibleNavigationPopup() {
+  final isTablet = MediaQuery.of(context).size.shortestSide >= 600;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  if (isTablet) {
+    // Show as dialog on tablet
     showDialog(
       context: context,
       builder: (context) => BibleNavigationDialog(
@@ -352,11 +521,37 @@ void _openNoteDialog(String verseNote, String verseText, String verseNum) {
         currentChapter: currentChapter,
         allBooks: _allBooks,
         onNavigate: (bookIndex, book, chapter, verse) async {
+          
           await _navigateToPassage(bookIndex, book, chapter, verse);
         },
       ),
     );
-  }
+  }  else {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? darkScaffold : Colors.white,
+      builder: (context) {
+        return DraggableScrollableSheet(
+          expand: true,
+          initialChildSize: 1.0,
+          maxChildSize: 1.0,
+          minChildSize: 1.0,
+          builder: (_, controller) {
+            return Container(
+              child: BibleNavigationDialog(
+                currentBookIndex: currentBookIndex,
+                currentChapter: currentChapter,
+                allBooks: _allBooks,
+                onNavigate: (bookIndex, book, chapter, verse) async {
+                  await _navigateToPassage(bookIndex, book, chapter, verse);
+                },
+              ),
+            );
+          },
+  );});}
+}
+
 
   // Navigate to a specific passage
   Future<void> _navigateToPassage(int bookIndex, String book, int chapter, int? verse) async {
@@ -645,41 +840,6 @@ void _openNoteDialog(String verseNote, String verseText, String verseNum) {
     }
   }
 
-  // MULTIPLE VERSE SELECTION
-  void _toggleVerseSelection(int verseNumber) {
-    setState(() {
-      final verseKey = verseNumber.toString();
-      if (_selectedVerses.contains(verseKey)) {
-        _selectedVerses.remove(verseKey);
-      } else {
-        _selectedVerses.add(verseKey);
-      }
-      
-      // If no verses selected, exit selection mode
-      if (_selectedVerses.isEmpty) {
-        _isSelecting = false;
-      }
-    });
-  }
-
-  void _startVerseSelection(int verseNumber) {
-    setState(() {
-      _isSelecting = true;
-      _selectedVerses.clear();
-      _selectedVerses.add(verseNumber.toString());
-    });
-    
-    HapticFeedback.lightImpact();
-  }
-
-  void _clearVerseSelection() {
-    setState(() {
-      _selectedVerses.clear();
-      _isSelecting = false;
-    });
-  }
-
-  // Bookmark functionality
   Future<void> _toggleBookmark(int verseNumber) async {
     try {
       final chapterKey = "$currentBookIndex-$currentChapter";
@@ -771,194 +931,6 @@ void _openNoteDialog(String verseNote, String verseText, String verseNum) {
         );
       },
     );
-  }
-
-  // MULTIPLE VERSE ACTIONS
-  void _showMultipleVerseActions() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text('Actions for ${_selectedVerses.length} verses'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.copy),
-                title: const Text('Copy'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _copySelectedVerses();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.bookmark),
-                title: const Text('Bookmark'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _bookmarkSelectedVerses();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.highlight),
-                title: const Text('Highlight'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _highlightSelectedVerses();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.share),
-                title: const Text('Share'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _shareSelectedVerses();
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _copySelectedVerses() {
-    if (_selectedVerses.isEmpty) return;
-    
-    final sortedVerses = _selectedVerses.map(int.parse).toList()..sort();
-    String fullText = '';
-    
-    for (int verseNum in sortedVerses) {
-      final verse = _verses.firstWhere((v) => v['verse'] == verseNum);
-      final verseText = verse['text'] as String;
-      final cleanText = verseText.replaceAll(RegExp(r'<.*?>'), '').replaceAll(RegExp(r'[‹›]'), '');
-      
-      if (sortedVerses.length == 1) {
-        fullText = "$currentBook $currentChapter:$verseNum\n$cleanText";
-      } else {
-        fullText += "$verseNum. $cleanText\n";
-      }
-    }
-    
-    if (sortedVerses.length > 1) {
-      final reference = sortedVerses.length == 1 
-        ? "$currentBook $currentChapter:${sortedVerses.first}"
-        : "$currentBook $currentChapter:${sortedVerses.first}-${sortedVerses.last}";
-      fullText = "$reference\n$fullText";
-    }
-    
-    Clipboard.setData(ClipboardData(text: fullText.trim()));
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Copied ${_selectedVerses.length} verses'),
-        backgroundColor: lightPrimaryColor,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    
-    _clearVerseSelection();
-  }
-
-  void _bookmarkSelectedVerses() {
-    for (String verseKey in _selectedVerses) {
-      _toggleBookmark(int.parse(verseKey));
-    }
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Bookmarked ${_selectedVerses.length} verses'),
-        backgroundColor: lightPrimaryColor,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    
-    _clearVerseSelection();
-  }
-
-  void _highlightSelectedVerses() {
-    Color selectedColor = Colors.yellow;
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Choose Highlight Color'),
-          content: SingleChildScrollView(
-            child: ColorPicker(
-              pickerColor: selectedColor,
-              onColorChanged: (color) {
-                selectedColor = color;
-              },
-              showLabel: false,
-              pickerAreaHeightPercent: 0.8,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                for (String verseKey in _selectedVerses) {
-                  _setHighlight(int.parse(verseKey), selectedColor);
-                }
-                
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Highlighted ${_selectedVerses.length} verses'),
-                    backgroundColor: lightPrimaryColor,
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-                
-                _clearVerseSelection();
-              },
-              child: const Text('Apply'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _shareSelectedVerses() {
-    if (_selectedVerses.isEmpty) return;
-    
-    final sortedVerses = _selectedVerses.map(int.parse).toList()..sort();
-    String fullText = '';
-    
-    for (int verseNum in sortedVerses) {
-      final verse = _verses.firstWhere((v) => v['verse'] == verseNum);
-      final verseText = verse['text'] as String;
-      final cleanText = verseText.replaceAll(RegExp(r'<.*?>'), '').replaceAll(RegExp(r'[‹›]'), '');
-      fullText += "$verseNum. $cleanText\n";
-    }
-    
-    final reference = sortedVerses.length == 1 
-      ? "$currentBook $currentChapter:${sortedVerses.first}"
-      : "$currentBook $currentChapter:${sortedVerses.first}-${sortedVerses.last}";
-    fullText = "$reference\n\n$fullText";
-    
-    Clipboard.setData(ClipboardData(text: fullText.trim()));
-    
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Text copied for sharing'),
-        backgroundColor: lightPrimaryColor,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    
-    _clearVerseSelection();
   }
 
   // Verse menu for single verse
@@ -1086,7 +1058,7 @@ Widget _buildVerseItem(int index) {
   final highlightColor = _getHighlightColor(verseNum);
   final verseText = verse['text'] as String;
   final isDark = Theme.of(context).brightness == Brightness.dark;
-  final textColor = isDark ? Colors.white70 : Colors.black87;
+  final textColor = isDark ? Colors.white : Colors.black;
 
   return GestureDetector(
     key: _verseKeys[verseNumber],
@@ -1692,7 +1664,7 @@ void _shareSelectedText() {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: isDark? Color.fromARGB(255, 37, 37, 37) : primaryColor,
+            color: isDark? darkScaffold : primaryColor,
             borderRadius: BorderRadius.circular(25),
           ),
           child: InkWell(
@@ -1750,172 +1722,270 @@ void _shareSelectedText() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? const Color(0xFF121212) : Colors.white;
 
-    return Scaffold(
-  backgroundColor: bgColor,
-  body: Stack(
-    children: [
-      // Scrollable content with top padding to accommodate the custom AppBar
-      NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification is UserScrollNotification) {
-            if (notification.direction == ScrollDirection.reverse && _isVisible) {
-              setState(() => _isVisible = false);
-            } else if (notification.direction == ScrollDirection.forward && !_isVisible) {
-              setState(() => _isVisible = true);
-            }
-          }
-          return false;
-        },
-        // Replace the ListView.builder section in your build method with this:
-
-child: _isLoading
-    ? const Center(child: CircularProgressIndicator())
-    : GestureDetector(
-        onTap: () {
-          // Clear selection when tapping outside
-          if (_isTextSelecting) {
-            _clearSelection();
-          }
-        },
-        child: ListView.builder(
-          key: _listViewKey,
-          controller: _scrollController,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 160),
-          itemCount: _verses.length,
-          cacheExtent: 2000.0,
-          itemBuilder: (context, index) => _buildVerseItem(index),
+return Scaffold(
+      backgroundColor: isDark ? darkScaffold : Colors.white,
+      // Use the scaffold's floatingActionButton property for the main play/pause button
+      floatingActionButton: Padding(
+  padding: const EdgeInsets.only(bottom: 70), // Adjust this value to push it up
+  child: FloatingActionButton(
+    onPressed: () {
+      if (_isAutoScrolling) {
+        _stopAutoScroll();
+      } else {
+        _startAutoScroll();
+      }
+    },
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    child: AnimatedOpacity(
+      opacity: _isAutoScrolling ? 0.6 : 1.0,
+      duration: const Duration(milliseconds: 300),
+      child: Container(
+        padding: const EdgeInsets.all(8.0),
+        decoration: BoxDecoration(
+          color: _isAutoScrolling
+              ? Colors.grey.withOpacity(0.8)
+              : lightPrimaryColor.withOpacity(0.5),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          _isAutoScrolling ? Icons.pause : Icons.play_arrow,
+          color: Colors.white,
         ),
       ),
-      ),
+    ),
+  ),
+),
+floatingActionButtonLocation: FloatingActionButtonLocation.endDocked,
 
-      // Floating AppBar with animation (manually placed)
-      AnimatedSlide(
-        duration: const Duration(milliseconds: 300),
-        offset: _isVisible ? Offset.zero : const Offset(0, -1),
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 300),
-          opacity: _isVisible ? 1.0 : 0.0,
-          child: Container(
-            height: 100,
-            color: Theme.of(context).appBarTheme.backgroundColor ?? Colors.deepPurple,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: widget.onBack,
-                  color: Theme.of(context).appBarTheme.iconTheme?.color ?? Colors.white,
+      body: Stack(
+        children: [
+          NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              // Scroll START
+              if (notification is ScrollStartNotification) {
+  logger.d('Started scrolling');
+  _lastScrollPosition = _scrollController.offset;
+  _scrollEndTimer?.cancel();
+
+  if (!_isAutoScrolling) {
+    setState(() {
+      _isUserScrolling = true;
+    });
+  }
+  return false;
+}
+
+
+              // Scroll END
+              if (notification is ScrollEndNotification && !_isAutoScrolling) {
+                double currentPosition = _scrollController.offset;
+                double scrollDifference = (currentPosition - _lastScrollPosition).abs();
+
+                logger.d('Scroll ended. Difference: $scrollDifference');
+
+                if (scrollDifference > 50 && scrollDifference <= 100.0) {
+  logger.d('Small scroll at end');
+
+  if (!_showAutoScrollControls) {
+    setState(() {
+      _showAutoScrollControls = true;
+    _isAutoScrolling  = true;
+    });
+  }
+
+  _scrollEndTimer?.cancel(); // Always cancel any previous timers
+  _startAutoScroll();
+}
+                return true;
+              }
+
+              // USER SCROLLING
+              if (notification is UserScrollNotification) {
+                if (notification.direction == ScrollDirection.reverse && _isVisible) {
+                  setState(() => _isVisible = false);
+                } else if (notification.direction == ScrollDirection.forward && !_isVisible) {
+                  setState(() => _isVisible = true);
+                }
+              }
+              return true;
+            },
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : GestureDetector(
+                    // Now, onTap simply toggles the auto-scroll state
+                    onTap: () {
+  if (_isAutoScrolling) {
+    _stopAutoScroll(); // Will stop it
+  } 
+
+  if (_isTextSelecting) {
+    _clearSelection();
+  }
+},
+
+                    child: ListView.builder(
+                      key: _listViewKey,
+                      controller: _scrollController,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 160),
+                      itemCount: _verses.length,
+                      cacheExtent: 2000.0,
+                      itemBuilder: (context, index) => _buildVerseItem(index),
+                    ),
+                  ),
+          ),
+
+          // Floating AppBar with animation (manually placed)
+          AnimatedSlide(
+            duration: const Duration(milliseconds: 300),
+            offset: _isVisible ? Offset.zero : const Offset(0, -1),
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 300),
+              opacity: _isVisible ? 1.0 : 0.0,
+              child: Container(
+                height: 100,
+                color: isDark ? darkScaffold : primaryColor,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: SafeArea(
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back),
+                        onPressed: widget.onBack,
+                        color: Theme.of(context).appBarTheme.iconTheme?.color ?? Colors.white,
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: InkWell(
+                            onTap: _isTablet(context) ? _showBibleNavigationPopup : null,
+                            child: Text(
+                              "$currentBook $currentChapter",
+                              style: Theme.of(context).appBarTheme.titleTextStyle ??
+                                  const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.zoom_out),
+                        onPressed: _fontSize > _minFontSize ? _zoomOut : null,
+                        tooltip: 'Zoom Out',
+                        color: Colors.white,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.zoom_in),
+                        onPressed: _fontSize < _maxFontSize ? _zoomIn : null,
+                        tooltip: 'Zoom In',
+                        color: Colors.white,
+                      ),
+                      PopupMenuButton(
+                        icon: const Icon(Icons.more_vert, color: Colors.white),
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            child: Row(
+                              children: [
+                                const Icon(Icons.text_fields),
+                                const SizedBox(width: 8),
+                                Text('Font Size: ${_fontSize.toInt()}pt'),
+                              ],
+                            ),
+                            onTap: () {},
+                          ),
+                          PopupMenuItem(
+                            child: const Row(
+                              children: [
+                                Icon(Icons.refresh),
+                                SizedBox(width: 8),
+                                Text('Reset Zoom'),
+                              ],
+                            ),
+                            onTap: () => Future.delayed(Duration.zero, _resetZoom),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                Expanded(
+              ),
+            ),
+          ),
+
+          // Floating navigation tab
+          if (!_isTablet(context)) _buildFloatingNavigationTab(),
+
+          // Pop-up for requested verse
+          if (_showRequestedVerse && _isTablet(context))
+            Positioned(
+              bottom: 80, // Moved up to avoid overlap
+              left: 0,
+              right: 0,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width * 0.3),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white : primaryColor,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   child: Center(
-                    child: InkWell(
-                      onTap: _isTablet(context) ? _showBibleNavigationPopup : null,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8.0),
                       child: Text(
-                        "$currentBook $currentChapter",
-                        style: Theme.of(context).appBarTheme.titleTextStyle ??
-                            const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                        "$myPopUpBook ${myPopUpChapter}: $myPopUpVerse",
+                        style: TextStyle(
+                          fontFamily: 'Merriweather',
+                          fontSize: _fontSize,
+                          color: isDark ? Colors.black : Colors.white,
+                        ),
                       ),
                     ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.zoom_out),
-                  onPressed: _fontSize > _minFontSize ? _zoomOut : null,
-                  tooltip: 'Zoom Out',
-                  color: Colors.white,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.zoom_in),
-                  onPressed: _fontSize < _maxFontSize ? _zoomIn : null,
-                  tooltip: 'Zoom In',
-                  color: Colors.white,
-                ),
-                PopupMenuButton(
-                  icon: const Icon(Icons.more_vert, color: Colors.white),
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      child: Row(
-                        children: [
-                          const Icon(Icons.text_fields),
-                          const SizedBox(width: 8),
-                          Text('Font Size: ${_fontSize.toInt()}pt'),
-                        ],
-                      ),
-                      onTap: () {}, // Keep empty to prevent menu from closing
+              ),
+            ),
+
+          // Auto-scroll controls
+          if (_showAutoScrollControls)
+             _buildAutoScrollControls(),
+
+          // Chapter navigation buttons
+          Positioned(
+            bottom: 20,
+            left: 0,
+            right: 0,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (currentChapter > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 20),
+                    child: FloatingActionButton(
+                      heroTag: 'prev_chapter',
+                      mini: true,
+                      backgroundColor: isDark ? const Color(0xFF252525) : primaryColor,
+                      foregroundColor: Colors.white,
+                      child: const Icon(Icons.arrow_back),
+                      onPressed: () => _goToChapter(currentChapter - 1),
                     ),
-                    PopupMenuItem(
-                      child: const Row(
-                        children: [
-                          Icon(Icons.refresh),
-                          SizedBox(width: 8),
-                          Text('Reset Zoom'),
-                        ],
-                      ),
-                      onTap: () => Future.delayed(Duration.zero, _resetZoom),
+                  ),
+                const Spacer(), // Pushes buttons to the edges
+                if (_allChapters.isNotEmpty && currentChapter < _allChapters.length)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 20),
+                    child: FloatingActionButton(
+                      heroTag: 'next_chapter',
+                      mini: true,
+                      backgroundColor: isDark ? const Color(0xFF252525) : primaryColor,
+                      foregroundColor: Colors.white,
+                      child: const Icon(Icons.arrow_forward),
+                      onPressed: () => _goToChapter(currentChapter + 1),
                     ),
-                  ],
-                ),
+                  ),
               ],
             ),
           ),
-        ),
+        ],
       ),
-
-      // Floating navigation tab
-      if (!_isTablet(context)) _buildFloatingNavigationTab(),
-
-      if(_showRequestedVerse && _isTablet(context)) Positioned(
-        bottom: 30,
-        left: 0,
-        right: 0,
-        
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width * 0.3),
-          child: Container(
-            decoration: BoxDecoration(
-              color: isDark? Colors.white : primaryColor,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Center(child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Text("$myPopUpBook ${myPopUpChapter}: ${myPopUpVerse}", style: TextStyle(fontFamily: 'Merriweather',
-          fontSize: _fontSize,color: isDark ? Colors.black : Colors.white,)),
-            ))
-          ),
-        )),
-
-      // Previous Chapter Button
-      if (currentChapter > 1)
-        Positioned(
-          bottom: 20,
-          left: 20,
-          child: FloatingActionButton(
-            heroTag: 'prev_chapter',
-            mini: true,
-            backgroundColor: isDark ? const Color(0xFF252525) : primaryColor,
-            foregroundColor: Colors.white,
-            child: const Icon(Icons.arrow_back),
-            onPressed: () => _goToChapter(currentChapter - 1),
-          ),
-        ),
-
-      // Next Chapter Button
-      if (_allChapters.isNotEmpty && currentChapter < _allChapters.length)
-        Positioned(
-          bottom: 20,
-          right: 20,
-          child: FloatingActionButton(
-            heroTag: 'next_chapter',
-            mini: true,
-            backgroundColor: isDark ? const Color(0xFF252525) : primaryColor,
-            foregroundColor: Colors.white,
-            child: const Icon(Icons.arrow_forward),
-            onPressed: () => _goToChapter(currentChapter + 1),
-          ),
-        ),
-    ],
-  ),
-);
+    );
 
   }
 }

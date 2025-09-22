@@ -1,0 +1,589 @@
+// Modified _buildVerseItem method
+Widget _buildVerseItem(int index) {
+  final verse = _verses[index];
+  final verseNum = verse['verse'].toString();
+  final verseNumber = verse['verse'] as int;
+  final isBookmarked = _bookmarked.contains(verseNum);
+  final highlightColor = _getHighlightColor(verseNum);
+  final verseText = verse['text'] as String;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final textColor = isDark ? Colors.white70 : Colors.black87;
+
+  return GestureDetector(
+    key: _verseKeys[verseNumber],
+    // onTapDown: (details) {
+    //   if (!_isTextSelecting) {
+    //     // Show verse menu on tap
+    //     final position = details.globalPosition;
+    //     _showVerseMenu(context, position, verseNumber);
+    //   }
+    // },
+    onLongPressStart: (details) {
+      // _startTextSelection(verseNumber, 0);
+       // Show verse menu on tap
+        final position = details.globalPosition;
+        _showVerseMenu(context, position, verseNumber);
+    },
+    // onPanStart: (details) {
+    //   if (!_isTextSelecting) {
+    //     _startTextSelection(verseNumber, 0);
+    //   }
+    // },
+    // onPanUpdate: (details) {
+    //   if (_isTextSelecting) {
+    //     _updateTextSelection(details.globalPosition);
+    //   }
+    // },
+    onPanEnd: (details) {
+      if (_isTextSelecting) { 
+        _endTextSelection();
+      }
+    },
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      decoration: BoxDecoration(
+        color: highlightColor ??
+            (_highlightedVerse == verseNum
+                ? Colors.blue.withOpacity(0.3)
+                : _isVerseSelected(verseNumber)
+                    ? Colors.blue.withOpacity(0.2)
+                    : Colors.transparent),
+        borderRadius: BorderRadius.circular(8),
+        border: isBookmarked
+            ? Border(left: BorderSide(color: primaryColor, width: 4))
+            : null,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "$verseNumber. ",
+            style: TextStyle(
+              fontFamily: 'Merriweather',
+              fontSize: _fontSize,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+            ),
+          ),
+          Expanded(
+            child: _buildVerseText(verseText, textColor, verseNumber, _verseKeys),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+
+Widget _buildVerseText(String text, Color textColor, int verseNumber, Map<int, GlobalKey> verseKeys) {
+  final cleanText = text.replaceAll(RegExp(r'[‹›]'), '');
+  final isSelected = _isVerseSelected(verseNumber);
+  final selectionData = _getVerseSelectionData(verseNumber);
+
+  final verseKey = verseKeys[verseNumber]; // e.g., "John 3:16"
+
+
+final noteKey = '$myPopUpBook $myPopUpChapter:$verseNumber';
+
+  final hasNote = _verseNotes.containsKey(noteKey);
+
+  Widget verseWidget;
+
+  if (!isSelected || selectionData == null) {
+    verseWidget = _containsTags(text)
+        ? bibleVerseHelpers.buildRichText(text, textColor, _fontSize)
+        : SelectableText(
+            text,
+            style: TextStyle(
+              fontFamily: 'Merriweather',
+              fontSize: _fontSize,
+              color: textColor,
+            ),
+          );
+  } else {
+    verseWidget = _buildTextWithSelection(text, textColor, selectionData);
+  }
+
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: verseWidget),
+      if (hasNote)
+        Padding(
+          padding: const EdgeInsets.only(left: 6.0, top: 2.0),
+          child: InkWell(
+            onTap: (){
+              Future.delayed(Duration.zero, ()=> _openNoteDialog(noteKey, text, verseNumber.toString()));
+            },
+            child: Icon(Icons.sticky_note_2, size: 18, color: Colors.orange)),
+        ),
+    ],
+  );
+}
+
+// Build text with selection highlighting
+Widget _buildTextWithSelection(String text, Color textColor, Map<String, dynamic> selectionData) {
+  final startIndex = selectionData['startIndex'] as int;
+  final endIndex = selectionData['endIndex'] as int;
+  final cleanText = text.replaceAll(RegExp(r'[‹›]'), '');
+  
+  List<TextSpan> spans = [];
+  
+  // Text before selection
+  if (startIndex > 0) {
+    final beforeText = cleanText.substring(0, startIndex);
+    if (_containsTags(text)) {
+      spans.addAll(bibleVerseHelpers.parseVerseWithRedWords(beforeText, textColor, _fontSize));
+    } else {
+      spans.add(TextSpan(
+        text: beforeText,
+        style: TextStyle(
+          fontFamily: 'Merriweather',
+          fontSize: _fontSize,
+          color: textColor,
+        ),
+      ));
+    }
+  }
+  
+  // Selected text
+  final selectedText = cleanText.substring(startIndex, endIndex);
+  spans.add(TextSpan(
+    text: selectedText,
+    style: TextStyle(
+      fontFamily: 'Merriweather',
+      fontSize: _fontSize,
+      color: Colors.white,
+      backgroundColor: Colors.blue.withOpacity(0.7),
+    ),
+  ));
+  
+  // Text after selection
+  if (endIndex < cleanText.length) {
+    final afterText = cleanText.substring(endIndex);
+    if (_containsTags(text)) {
+      spans.addAll(bibleVerseHelpers.parseVerseWithRedWords(afterText, textColor, _fontSize));
+    } else {
+      spans.add(TextSpan(
+        text: afterText,
+        style: TextStyle(
+          fontFamily: 'Merriweather',
+          fontSize: _fontSize,
+          color: textColor,
+        ),
+      ));
+    }
+  }
+  
+  return RichText(
+    text: TextSpan(children: spans),
+  );
+}
+
+// Check if verse is selected
+bool _isVerseSelected(int verseNumber) {
+  if (_selectionStartVerse == null || _selectionEndVerse == null) return false;
+  
+  final startVerse = math.min(_selectionStartVerse!, _selectionEndVerse!);
+  final endVerse = math.max(_selectionStartVerse!, _selectionEndVerse!);
+  
+  return verseNumber >= startVerse && verseNumber <= endVerse;
+}
+
+// Get selection data for a specific verse
+Map<String, dynamic>? _getVerseSelectionData(int verseNumber) {
+  if (_selectionStartVerse == null || _selectionEndVerse == null) return null;
+  
+  final startVerse = math.min(_selectionStartVerse!, _selectionEndVerse!);
+  final endVerse = math.max(_selectionStartVerse!, _selectionEndVerse!);
+  
+  if (verseNumber < startVerse || verseNumber > endVerse) return null;
+  
+  final verse = _verses.firstWhere((v) => v['verse'] == verseNumber);
+  final verseText = verse['text'] as String;
+  final cleanText = verseText.replaceAll(RegExp(r'[‹›]'), '');
+  
+  int startIndex = 0;
+  int endIndex = cleanText.length;
+  
+  if (verseNumber == startVerse && _selectionStartChar != null) {
+    startIndex = _selectionStartChar!;
+  }
+  
+  if (verseNumber == endVerse && _selectionEndChar != null) {
+    endIndex = _selectionEndChar!;
+  }
+  
+  return {
+    'verseNum': verseNumber.toString(),
+    'startIndex': startIndex,
+    'endIndex': endIndex,
+    'text': cleanText.substring(startIndex, endIndex),
+  };
+}
+
+// Start text selection
+void _startTextSelection(int verseNumber, int charIndex) {
+  setState(() {
+    _isTextSelecting = true;
+    _selectionStartVerse = verseNumber;
+    _selectionEndVerse = verseNumber;
+    _selectionStartChar = charIndex;
+    _selectionEndChar = charIndex;
+    _selectedRanges.clear();
+    _selectedText = '';
+  });
+  
+  // Provide haptic feedback
+  HapticFeedback.lightImpact();
+}
+
+// Update text selection based on touch position
+void _updateTextSelection(Offset globalPosition) {
+  if (!_isTextSelecting || _selectionStartVerse == null) return;
+  
+  // Find the verse at the current touch position
+  int? targetVerse;
+  int? targetChar;
+  
+  for (int i = 0; i < _verses.length; i++) {
+    final verse = _verses[i];
+    final verseNumber = verse['verse'] as int;
+    final verseKey = _verseKeys[verseNumber];
+    
+    if (verseKey?.currentContext != null) {
+      final renderBox = verseKey!.currentContext!.findRenderObject() as RenderBox;
+      final versePosition = renderBox.localToGlobal(Offset.zero);
+      final verseSize = renderBox.size;
+      
+      // Check if touch is within this verse
+      if (globalPosition.dy >= versePosition.dy && 
+          globalPosition.dy <= versePosition.dy + verseSize.height) {
+        targetVerse = verseNumber;
+        
+        // Calculate approximate character position
+        final localPosition = renderBox.globalToLocal(globalPosition);
+        final verseText = verse['text'] as String;
+        final cleanText = verseText.replaceAll(RegExp(r'[‹›]'), '');
+        
+        // Approximate character index based on position
+        final charWidth = _fontSize * 0.5; // Rough approximation
+        final verseNumWidth = _fontSize * 2; // Account for verse number
+        final adjustedX = math.max(0, localPosition.dx - verseNumWidth);
+        targetChar = math.min(
+          (adjustedX / charWidth).round(),
+          cleanText.length
+        );
+        
+        break;
+      }
+    }
+  }
+  
+  if (targetVerse != null) {
+    setState(() {
+      _selectionEndVerse = targetVerse;
+      _selectionEndChar = targetChar ?? 0;
+    });
+  }
+}
+
+// End text selection and build selected text
+void _endTextSelection() {
+  if (!_isTextSelecting || _selectionStartVerse == null || _selectionEndVerse == null) {
+    setState(() {
+      _isTextSelecting = false;
+      _selectionStartVerse = null;
+      _selectionEndVerse = null;
+      _selectionStartChar = null;
+      _selectionEndChar = null;
+    });
+    return;
+  }
+  
+  // Build selected text
+  _buildSelectedText();
+  
+  setState(() {
+    _isTextSelecting = false;
+  });
+  
+  // Show selection popup if text is selected
+  if (_selectedText.isNotEmpty) {
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _showSelectionPopup();
+    });
+  }
+}
+
+
+// Build the complete selected text
+void _buildSelectedText() {
+  if (_selectionStartVerse == null || _selectionEndVerse == null) return;
+  
+  final startVerse = math.min(_selectionStartVerse!, _selectionEndVerse!);
+  final endVerse = math.max(_selectionStartVerse!, _selectionEndVerse!);
+  
+  List<String> textParts = [];
+  _selectedRanges.clear();
+  
+  for (int verseNum = startVerse; verseNum <= endVerse; verseNum++) {
+    final verse = _verses.firstWhere((v) => v['verse'] == verseNum, orElse: () => {});
+    if (verse.isEmpty) continue;
+    
+    final verseText = verse['text'] as String;
+    final cleanText = verseText.replaceAll(RegExp(r'[‹›]'), '');
+    
+    int startIndex = 0;
+    int endIndex = cleanText.length;
+    
+    if (verseNum == startVerse && _selectionStartChar != null) {
+      startIndex = _selectionStartChar!;
+    }
+    
+    if (verseNum == endVerse && _selectionEndChar != null) {
+      endIndex = _selectionEndChar!;
+    }
+    
+    if (startIndex < endIndex) {
+      final selectedPart = cleanText.substring(startIndex, endIndex);
+      textParts.add(selectedPart);
+      
+      _selectedRanges.add({
+        'verseNum': verseNum.toString(),
+        'startIndex': startIndex,
+        'endIndex': endIndex,
+        'text': selectedPart,
+      });
+    }
+  }
+  
+  _selectedText = textParts.join(' ');
+}
+
+
+// Show selection popup
+void _showSelectionPopup() {
+  if (_selectedText.isEmpty) return;
+  
+  showDialog(
+    context: context,
+    barrierDismissible: true,
+    builder: (BuildContext context) {
+      return AlertDialog(
+        title: const Text('Selected Text'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Selected text:',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              constraints: BoxConstraints(maxHeight: 200),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.grey.withOpacity(0.3)),
+              ),
+              child: SingleChildScrollView(
+                child: Text(
+                  _selectedText,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          Wrap(
+            spacing: 8,
+            children: [
+              _buildActionButton(
+                icon: Icons.copy,
+                label: 'Copy',
+                onPressed: () {
+                  _copySelectedText();
+                  Navigator.of(context).pop();
+                },
+              ),
+              _buildActionButton(
+                icon: Icons.highlight,
+                label: 'Highlight',
+                onPressed: () {
+                  _highlightSelectedText();
+                  Navigator.of(context).pop();
+                },
+              ),
+              _buildActionButton(
+                icon: Icons.bookmark,
+                label: 'Bookmark',
+                onPressed: () {
+                  _bookmarkSelectedText();
+                  Navigator.of(context).pop();
+                },
+              ),
+              _buildActionButton(
+                icon: Icons.share,
+                label: 'Share',
+                onPressed: () {
+                  _shareSelectedText();
+                  Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  ).then((_) {
+    // Clear selection after popup closes
+    _clearSelection();
+  });
+}
+
+
+
+/ Build action button
+Widget _buildActionButton({
+  required IconData icon,
+  required String label,
+  required VoidCallback onPressed,
+}) {
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 24),
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.blue.withOpacity(0.1),
+          foregroundColor: Colors.blue,
+        ),
+      ),
+      Text(
+        label,
+        style: TextStyle(fontSize: 12, color: Colors.blue),
+      ),
+    ],
+  );
+}
+
+// Copy selected text
+void _copySelectedText() {
+  if (_selectedText.isNotEmpty) {
+    // Build reference
+    String reference = '';
+    if (_selectionStartVerse != null && _selectionEndVerse != null) {
+      if (_selectionStartVerse == _selectionEndVerse) {
+        reference = "$currentBook $currentChapter:$_selectionStartVerse";
+      } else {
+        reference = "$currentBook $currentChapter:$_selectionStartVerse-$_selectionEndVerse";
+      }
+    }
+    
+    final fullText = "$reference\n$_selectedText";
+    Clipboard.setData(ClipboardData(text: fullText));
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Copied $reference'),
+        backgroundColor: lightPrimaryColor,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+}
+
+// Highlight selected text
+void _highlightSelectedText() {
+  if (_selectedText.isNotEmpty && _selectedRanges.isNotEmpty) {
+    // Show color picker for the selected text
+    Color selectedColor = Colors.yellow;
+    
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Choose Highlight Color'),
+          content: SingleChildScrollView(
+            child: ColorPicker(
+              pickerColor: selectedColor,
+              onColorChanged: (color) {
+                selectedColor = color;
+              },
+              showLabel: false,
+              pickerAreaHeightPercent: 0.8,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(context);
+                
+                // Apply highlight to all selected verses
+                for (var range in _selectedRanges) {
+                  final verseNum = int.parse(range['verseNum'] as String);
+                  await _setHighlight(verseNum, selectedColor);
+                }
+                
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Text highlighted')),
+                );
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// Bookmark selected text
+void _bookmarkSelectedText() {
+  if (_selectedText.isNotEmpty && _selectedRanges.isNotEmpty) {
+    // Bookmark all selected verses
+    for (var range in _selectedRanges) {
+      final verseNum = int.parse(range['verseNum'] as String);
+      _toggleBookmark(verseNum);
+    }
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Verses bookmarked')),
+    );
+  }
+}
+
+// Share selected text
+void _shareSelectedText() {
+  if (_selectedText.isNotEmpty) {
+    // Build reference
+    String reference = '';
+    if (_selectionStartVerse != null && _selectionEndVerse != null) {
+      if (_selectionStartVerse == _selectionEndVerse) {
+        reference = "$currentBook $currentChapter:$_selectionStartVerse";
+      } else {
+        reference = "$currentBook $currentChapter:$_selectionStartVerse-$_selectionEndVerse";
+      }
+    }
+    
+    final fullText = "$reference\n\n$_selectedText";
+    
+    // You can implement actual sharing here using share_plus package
+    // For now, we'll just copy to clipboard
+    Clipboard.setData(ClipboardData(text: fullText));
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Text copied for sharing')),
+    );
+  }
+}

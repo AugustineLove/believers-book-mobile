@@ -56,7 +56,9 @@ class _BibleChaptersScreenState extends State<BibleChaptersScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final themeProvider = Provider.of<ThemeProvider>(context);
     return Scaffold(
+      backgroundColor: isDark ? darkScaffold : Colors.white,
       appBar: AppBar(
+        backgroundColor: isDark ? darkScaffold : primaryColor,
         title: Text(widget.book),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -87,7 +89,7 @@ class _BibleChaptersScreenState extends State<BibleChaptersScreen> {
     padding: EdgeInsets.zero,
     // backgroundColor: Theme.of(context).colorScheme.background,
     // foregroundColor: Theme.of(context).colorScheme.onBackground,
-    backgroundColor: isDark ? const Color.fromARGB(255, 37, 37, 37) : Colors.white,
+    backgroundColor: isDark ? darkScaffold : Colors.white,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
       side: BorderSide(
